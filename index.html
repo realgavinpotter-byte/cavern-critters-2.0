@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Cavern Critters — Prototype</title>
+<style>
+:root{--bg:#10151b;--panel:#19232d;--line:#40515e;--gold:#ffc85a;--mint:#8ee6b0;--txt:#edf4f7}
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:var(--bg);color:var(--txt);font:15px system-ui,Arial}
+canvas{display:block}#hud{position:fixed;inset:12px auto auto 12px;z-index:4;display:flex;gap:8px;flex-wrap:wrap;max-width:calc(100vw - 24px);pointer-events:none}
+.pill{background:#101a22dd;border:1px solid #5c7180;border-radius:12px;padding:8px 11px;backdrop-filter:blur(8px);font-size:13px}
+#panel{position:fixed;z-index:5;right:12px;top:12px;width:min(340px,calc(100vw - 24px));max-height:calc(100vh - 24px);overflow:auto;background:#111a22ed;border:1px solid #526776;border-radius:16px;padding:13px;box-shadow:0 12px 40px #0008}
+h1{font-size:19px;margin:0 0 4px}h2{font-size:15px;margin:13px 0 7px;color:var(--gold)}
+p{margin:5px 0;color:#c8d5dc;font-size:12px;line-height:1.45}
+input,button,select{font:inherit;border-radius:9px;border:1px solid #526776;padding:9px;background:#202d38;color:var(--txt)}
+input{width:100%;margin:4px 0}button{cursor:pointer;background:#2a3d49}button.primary{background:#b87924;color:#17120a;border:0;font-weight:800}button:disabled{opacity:.4}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:7px}.row{display:flex;gap:7px}.row>*{flex:1;min-width:0}
+.small{font-size:11px;color:#9fb2bd}.stat{font-weight:800;color:var(--mint)}
+#log{font-size:11px;max-height:90px;overflow:auto;color:#b8c8d1;white-space:pre-wrap}
+#toast{position:fixed;z-index:8;bottom:18px;left:50%;transform:translateX(-50%);background:#101a22ee;border:1px solid #718692;padding:10px 15px;border-radius:12px;display:none}
+#reticle{position:fixed;z-index:3;left:50%;top:50%;width:7px;height:7px;border:1px solid #fff;border-radius:50%;transform:translate(-50%,-50%);pointer-events:none}
+#panel.collapsed{width:170px}#panel.collapsed .details{display:none}
+@media(max-width:700px){#panel{top:auto;bottom:10px;right:10px;max-height:48vh;width:min(340px,calc(100vw - 20px))}#hud{top:8px;left:8px}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"}}</script>
+</head>
+<body>
+<div id="hud">
+ <div class="pill">🪙 Coins: <b id="coins">50</b></div><div class="pill">⛏️ Pickaxe: <b id="pick">Wood</b></div><div class="pill">🪪 Room ID: <b id="pid">pending</b></div><div class="pill">Room: <b id="roomhud">PUBLIC</b></div>
+</div>
+<div id="reticle"></div>
+<section id="panel">
+ <h1>🐒 Cavern Critters</h1><p>Prototype build · Quest 3 WebXR · one-file test</p>
+ <div class="details">
+ <h2>Player</h2>
+ <input id="accountName" maxlength="24" placeholder="Account username (e.g. king_gus)" value="king_gus"><input id="displayName" maxlength="18" placeholder="Display name" value="Critter">
+ <div class="row"><button id="saveName">Set name</button><button id="micBtn">Enable mic</button></div>
+ <p id="micState">Mic off. Enable it to talk; everyone can mute locally.</p>
+ <h2>Room computer</h2>
+ <input id="roomCode" maxlength="16" placeholder="Room code (blank = public)">
+ <div class="row"><button class="primary" id="joinBtn">Join room</button><button id="newRoomBtn">Create private</button></div>
+ <p>Public room opens automatically. Share the room code with friends. Prototype networking uses direct peer connections.</p>
+ <h2>Mining & shop</h2>
+ <div class="grid"><button id="buyWood">Wood pickaxe · 50</button><button id="buySteel">Steel pickaxe · 100</button><button id="sellCopper">Sell copper · 25</button><button id="sellEmerald">Sell emerald · 100</button></div>
+ <p>Find glowing ore rocks in the cave and point your hands at them / press trigger to mine.</p>
+ <h2>Cosmetics</h2>
+ <div class="grid"><button id="buyBucket">Golden bucket · 150</button><button id="buyHoodie">Black G hoodie · 100</button><button id="equipPlush">Your plush · free</button><button id="saveOutfit">Save outfit</button></div>
+ <div class="row"><label class="small">Primary <input type="color" id="primary" value="#ffffff"></label><label class="small">Secondary <input type="color" id="secondary" value="#d9d9d9"></label></div>
+ <h2>Staff room</h2><p>Prototype moderator usernames: king_gus, thorincatt.2022, GB1K_TinyWiz. This demo checks the typed username only; it is NOT secure account verification. A real public staff gate needs authenticated accounts and a server.</p>
+ <button id="staffBtn">Open staff panel</button><div id="staffPanel" hidden><p><b>MOD PANEL</b> · current room only</p><div id="roster">No roster yet.</div></div>
+ <h2>Controls</h2><p>VR: use your hands to push against surfaces; trigger to mine nearby ore; right controller B toggles flashlight. Desktop test: WASD + mouse, click to mine.</p>
+ <p class="small">Prototype limits: no permanent global player registry, no production moderation/authentication, and no guaranteed 25-player capacity. Do not share personal information in voice chat.</p>
+ <div id="log"></div>
+ </div>
+</section>
+<div id="toast"></div><div id="fatal" style="display:none;position:fixed;z-index:20;inset:10px;background:#32151a;color:#fff;padding:18px;border:2px solid #ff7777;border-radius:14px;overflow:auto"><b>Game startup error</b><pre id="fatalText" style="white-space:pre-wrap"></pre></div><script>window.addEventListener("error",e=>{const f=document.getElementById("fatal");if(f){f.style.display="block";document.getElementById("fatalText").textContent=(e.message||"Unknown error")+"\n"+(e.filename||"")+" : "+(e.lineno||"");}});window.addEventListener("unhandledrejection",e=>{const f=document.getElementById("fatal");if(f){f.style.display="block";document.getElementById("fatalText").textContent=String(e.reason||"Startup promise rejected");}});</script>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script type="module">
+import * as THREE from 'three';
+import { VRButton } from 'three/addons/webxr/VRButton.js';
+
+const $=id=>document.getElementById(id), log=s=>{$('log').textContent=(s+'\\n'+$('log').textContent).slice(0,1500)}, toast=s=>{$('toast').textContent=s;$('toast').style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>$('toast').style.display='none',2200)};
+let staffBarrier=null;
+let coins=50,copper=0,emerald=0,pick='Wood',primary='#ffffff',secondary='#d9d9d9',cosmetics={bucket:false,hoodie:false,plush:false},room='PUBLIC',playerId='?',displayName='Critter',accountName='king_gus',isMod=false,flash=false;
+const moderators=new Set(['king_gus','thorincatt.2022','GB1K_TinyWiz']);
+function refresh(){ $('coins').textContent=coins;$('pick').textContent=pick;$('pid').textContent=playerId;$('roomhud').textContent=room;if(staffBarrier)staffBarrier.visible=!isMod; }
+function buy(cost,fn){if(coins<cost){toast('Not enough coins yet');return}coins-=cost;fn();refresh()}
+$('buyWood').onclick=()=>{if(pick==='Wood'){toast('You already have the wooden pickaxe');return}buy(50,()=>pick='Wood')};
+$('buySteel').onclick=()=>{if(pick==='Steel'){toast('You already have steel');return}buy(100,()=>pick='Steel')};
+$('sellCopper').onclick=()=>{if(!copper)return toast('No copper to sell');coins+=copper*25;toast('Sold '+copper+' copper');copper=0;refresh()};
+$('sellEmerald').onclick=()=>{if(!emerald)return toast('No emeralds to sell');coins+=emerald*100;toast('Sold '+emerald+' emerald');emerald=0;refresh()};
+$('buyBucket').onclick=()=>buy(150,()=>{cosmetics.bucket=true;toast('Golden bucket unlocked')});
+$('buyHoodie').onclick=()=>buy(100,()=>{cosmetics.hoodie=true;toast('Black hoodie with a white G unlocked')});
+$('equipPlush').onclick=()=>{cosmetics.plush=true;toast('Your matching plush is equipped')};
+$('saveOutfit').onclick=()=>{localStorage.setItem('cc-outfit',JSON.stringify({primary,secondary,cosmetics}));toast('Outfit saved on this device')};
+$('primary').oninput=e=>{primary=e.target.value;player.material.color.set(primary);broadcastState()};
+$('secondary').oninput=e=>{secondary=e.target.value;bellyMaterial.color.set(secondary);broadcastState()};
+$('saveName').onclick=()=>{displayName=$('displayName').value.trim().slice(0,18)||'Critter';accountName=$('accountName').value.trim().replace(/^@/,'').slice(0,24);isMod=moderators.has(accountName);refresh();broadcastState();toast('Name updated')};
+$('staffBtn').onclick=()=>{if(!isMod){toast('Staff room is locked');return}$('staffPanel').hidden=!$('staffPanel').hidden};
+$('micBtn').onclick=async()=>{try{localStream=await navigator.mediaDevices.getUserMedia({audio:true});const actx=new AudioContext();audioAnalyser=actx.createAnalyser();audioAnalyser.fftSize=256;actx.createMediaStreamSource(localStream).connect(audioAnalyser);audioData=new Uint8Array(audioAnalyser.frequencyBinCount);const meter=()=>{if(audioAnalyser){audioAnalyser.getByteFrequencyData(audioData);voiceLevel=audioData.reduce((a,b)=>a+b,0)/audioData.length/255;}requestAnimationFrame(meter)};meter();$('micState').textContent='Mic enabled. Double-tap the mic button to mute/unmute.';$('micBtn').textContent='Mute mic';callKnownPeers();}catch(e){toast('Mic permission was not granted');log('Mic: '+e.message)}};
+let micMuted=false,localStream=null,audioAnalyser=null,audioData=null;
+$('micBtn').addEventListener('dblclick',()=>{if(!localStream)return;micMuted=!micMuted;localStream.getAudioTracks().forEach(t=>t.enabled=!micMuted);$('micBtn').textContent=micMuted?'Unmute mic':'Mute mic';});
+let peer=null,host=false,connections=new Map(),calls=new Map(),knownPeers=new Set(),roster=[];
+function roomHostId(code){return 'cc-room-'+code.toLowerCase().replace(/[^a-z0-9]/g,'').slice(0,12)}
+function makePeer(id){return new Promise((resolve,reject)=>{peer=new Peer(id||undefined);peer.on('open',id=>resolve(id));peer.on('error',e=>{log('Network: '+e.type);if(e.type==='unavailable-id')reject(e);});peer.on('connection',c=>{connections.set(c.peer,c);c.on('data',d=>onData(c.peer,d));c.on('close',()=>{connections.delete(c.peer);knownPeers.delete(c.peer);updateRoster()})});peer.on('call',call=>{if(localStream)call.answer(localStream);else call.answer();call.on('stream',s=>addRemoteAudio(call.peer,s));calls.set(call.peer,call)});});}
+async function enterRoom(code){room=code||'PUBLIC';host=false;try{if(peer)peer.destroy();connections.clear();knownPeers.clear();const hostId=roomHostId(room);try{await makePeer(hostId);host=true;}catch(e){if(peer){try{peer.destroy()}catch{}}await makePeer();const c=peer.connect(hostId,{reliable:true});await waitOpen(c);connections.set(hostId,c);c.on('data',d=>onData(hostId,d));playerId='guest-'+peer.id.slice(-5);}
+ if(host){const reserved={'king_gus':'1','thorincatt.2022':'2','GB1K_TinyWiz':'3'};playerId=reserved[accountName]||'4';isMod=!!reserved[accountName];roster=[{id:playerId,name:displayName,username:accountName,peer:peer.id,mod:isMod}];broadcast({type:'roster',roster});}
+ else {sendToHost({type:'hello',name:displayName,username:accountName,peer:peer.id});}
+ $('roomhud').textContent=room;if(computerLabel?.material?.map){computerLabel.material.map.dispose();}computerLabel.material.map=makeLabelTexture('ROOM '+room);computerLabel.material.needsUpdate=true;refresh();toast('Joined '+room);log('Connected to room '+room);broadcastState();}catch(e){toast('Could not join room. Try another code.');log('Room error: '+e.message)}}
+function waitOpen(c){return new Promise((res,rej)=>{if(c.open)return res();c.on('open',res);c.on('error',rej);setTimeout(()=>rej(new Error('connection timed out')),10000)})}
+function sendToHost(d){const h=connections.get(roomHostId(room));if(h?.open)h.send(d)}
+function broadcast(d){for(const c of connections.values())if(c.open)c.send(d)}
+function onData(from,d){if(!d||typeof d!=='object')return;if(d.type==='hello'&&host){if(roster.length>=25){connections.get(from)?.send({type:'full'});return}if(!roster.some(p=>p.peer===from)){const reserved={'king_gus':'1','thorincatt.2022':'2','GB1K_TinyWiz':'3'};const uname=String(d.username||'').slice(0,24);const modId=reserved[uname];const used=new Set(roster.map(p=>p.id));let n=4;while(used.has(String(n)))n++;const id=modId||String(n);if(roster.some(p=>p.id===id)){connections.get(from)?.send({type:'name-taken'});return;}roster.push({id,name:String(d.name||'Critter').slice(0,18),username:uname,peer:from,mod:!!modId});broadcast({type:'roster',roster});broadcast({type:'joined',peer:from});}return}
+ if(d.type==='roster'){roster=d.roster||[];const me=roster.find(p=>p.peer===peer?.id);if(me){playerId=me.id;isMod=!!me.mod}updateRoster();refresh();roster.forEach(p=>{if(p.peer!==peer?.id)connectPeer(p.peer)});return}
+ if(d.type==='joined'){connectPeer(d.peer);return}
+ if(d.type==='state'){if(host)broadcast(d);remoteState(d);return}
+ if(d.type==='full'){toast('That room is full');return} if(d.type==='name-taken'){toast('That moderator username is already online');return}
+}
+function connectPeer(id){if(!id||id===peer?.id||knownPeers.has(id))return;knownPeers.add(id);if(peer&&localStream){const call=peer.call(id,localStream);calls.set(id,call);call.on('stream',s=>addRemoteAudio(id,s));}}
+function callKnownPeers(){roster.forEach(p=>connectPeer(p.peer))}
+function addRemoteAudio(id,stream){let a=document.getElementById('audio-'+id);if(!a){a=document.createElement('audio');a.id='audio-'+id;a.autoplay=true;a.playsInline=true;document.body.appendChild(a)}a.srcObject=stream;a.play().catch(()=>{});try{const ctx=new AudioContext(),src=ctx.createMediaStreamSource(stream),an=ctx.createAnalyser();an.fftSize=256;src.connect(an);const data=new Uint8Array(an.frequencyBinCount);const tick=()=>{if(!document.getElementById('audio-'+id))return;an.getByteFrequencyData(data);const v=data.reduce((x,y)=>x+y,0)/data.length/255;const av=avatars.get(id);if(av){av.mouth.scale.y=1+v*3;av.eyeL.scale.setScalar(1+v*.55);av.eyeR.scale.setScalar(1+v*.55)}requestAnimationFrame(tick)};tick()}catch{}}
+function updateRoster(){if(isMod)$('roster').textContent=roster.map(p=>`#${p.id} ${p.name}${p.mod?' [MOD]':''}`).join('\\n');}
+function broadcastState(){const data={type:'state',peer:peer?.id,name:displayName,primary,secondary,pos:[rig.position.x,rig.position.y,rig.position.z],mouth:voiceLevel};if(host)broadcast(data);else sendToHost(data)}
+function remoteState(d){if(!d.peer||d.peer===peer?.id)return;if(!avatars.has(d.peer)){const a=makeAvatar(d.primary||'#ffffff',d.secondary||'#ccc');scene.add(a.group);avatars.set(d.peer,a)}const a=avatars.get(d.peer);a.group.position.set(...(d.pos||[0,0,0]));a.material.color.set(d.primary||'#ffffff');a.chestMaterial.color.set(d.secondary||'#ccc');a.name.text=d.name||'Critter';a.group.userData.name=d.name||'Critter';a.mouth.scale.y=1+(d.mouth||0)*2;a.eyeL.scale.setScalar(1+(d.mouth||0)*.4);a.eyeR.scale.setScalar(1+(d.mouth||0)*.4)}
+// Three.js world — layout follows the supplied top-down sketch.
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x101820);scene.fog=new THREE.FogExp2(0x18232b,.018);
+const camera=new THREE.PerspectiveCamera(70,innerWidth/innerHeight,.05,160);camera.position.set(0,1.65,3);
+const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.setSize(innerWidth,innerHeight);renderer.xr.enabled=true;renderer.outputColorSpace=THREE.SRGBColorSpace;document.body.appendChild(renderer.domElement);
+document.body.appendChild(VRButton.createButton(renderer,{optionalFeatures:['local-floor','bounded-floor','hand-tracking']}));
+scene.add(new THREE.HemisphereLight(0xc9e8ff,0x493522,1.65));const keyLight=new THREE.DirectionalLight(0xffe4bd,1.2);keyLight.position.set(-5,10,6);scene.add(keyLight);
+const rig=new THREE.Group();scene.add(rig);rig.add(camera);rig.position.set(-5,0,0);
+const mat=(c,r=.88)=>new THREE.MeshStandardMaterial({color:c,roughness:r});
+function addMesh(geo,m,x,y,z,parent=scene){const o=new THREE.Mesh(geo,m);o.position.set(x,y,z);parent.add(o);return o}
+function box(w,h,d,m,x,y,z,parent=scene){return addMesh(new THREE.BoxGeometry(w,h,d),m,x,y,z,parent)}
+const rock=mat(0x39444b),rockDark=mat(0x202b31),floorMat=mat(0x594b3d),wood=mat(0x775334),gold=mat(0xffc34f,.3),emeraldMat=mat(0x18d47a,.2),copperMat=mat(0xc47a43,.45);
+function light(c,i,d,x,y,z){const l=new THREE.PointLight(c,i,d);l.position.set(x,y,z);scene.add(l);return l}
+// Main spawn is a round domed room, with the computer and the hole on the left side.
+const spawnX=-5,spawnZ=0,spawnRadius=5.4,holeX=-8.45,holeZ=1.25;
+// Floor is generated as a shape with a true circular opening below; no hidden floor plugs the shaft.
+const domeMat=mat(0x53616a,.95);const dome=new THREE.Mesh(new THREE.SphereGeometry(spawnRadius,40,24,0,Math.PI*2,0,Math.PI/2),domeMat);dome.position.set(spawnX,0,spawnZ);dome.material.side=THREE.BackSide;scene.add(dome);
+// Stone ribs make the dome read clearly without closing its entrance.
+for(let a=0;a<8;a++){const ang=a*Math.PI/4;const rib=addMesh(new THREE.TorusGeometry(spawnRadius-.12,.075,6,48,Math.PI/2),mat(0x83909a),spawnX,0,spawnZ);rib.rotation.set(Math.PI/2,0,ang);rib.scale.set(1,1,1)}
+// Circular floor with a real open shaft cut into it. The opening is at the left/rear of spawn.
+const floorShape=new THREE.Shape();floorShape.absarc(0,0,spawnRadius-.08,0,Math.PI*2,false);const holePath=new THREE.Path();holePath.absarc(-3.45,-1.25,1.05,0,Math.PI*2,true);floorShape.holes.push(holePath);const spawnFloor=new THREE.Mesh(new THREE.ShapeGeometry(floorShape,48),mat(0x665744));spawnFloor.rotation.x=-Math.PI/2;spawnFloor.position.set(spawnX,.0,spawnZ);scene.add(spawnFloor);
+const holeRim=addMesh(new THREE.TorusGeometry(1.05,.16,10,40),gold,holeX,.06,holeZ);holeRim.rotation.x=Math.PI/2;
+// Short hallway connects the dome to the cosmetics room, matching the drawing.
+box(8,.22,2.35,wood,0,-.12,0);box(8,2.7,.22,rockDark,0,1.25,-1.28);box(8,2.7,.22,rockDark,0,1.25,1.28);
+// Cosmetics room on the right, with an actual display mirror and viewer shelf.
+box(6,.25,6,wood,5,-.12,0);box(.25,3,6,rockDark,8,1.4,0);box(.25,3,6,rockDark,2,1.4,0);
+const mirrorFrame=box(2.5,2.5,.18,gold,6.1,1.55,-2.65);const mirror=box(2.22,2.22,.05,mat(0x9bb7c4,.12),6.1,1.55,-2.53);mirror.material.metalness=.75;
+sign('MIRROR',6.1,3.05,-2.4);sign('COSMETICS',5,2.9,1.7);
+const viewer=box(2.3,.25,.8,wood,5,0,1.3);sign('OUTFIT VIEWER',5,1.9,1.9);
+// Cave entrance lies beyond the spawn hole: narrow hand-climb shaft, square landing, then drop-off.
+const caveStart=-11.5;
+for(let i=0;i<18;i++){const a=i*Math.PI/9;const x=spawnX+Math.cos(a)*7.5,z=spawnZ-8+Math.sin(a)*7.5;const b=addMesh(new THREE.DodecahedronGeometry(.9+Math.random()*.55,0),rock,x,1.2,z);b.scale.y=1.3}
+box(3.2,.35,3.2,mat(0x87939a),holeX,-7.2,holeZ);sign('LANDING PLATFORM',holeX,-5.9,holeZ,3,.45);
+// Shaft walls are close enough for alternating hand pushes, but leave a clear player-sized passage.
+box(.28,8,2.35,rockDark,holeX-1.15,-3.2,holeZ);box(.28,8,2.35,rockDark,holeX+1.15,-3.2,holeZ);
+// Cave chamber beyond the platform, with a visible ledge/drop.
+const caveFloor=box(20,.5,22,rockDark,holeX,-11.1,holeZ-14);box(20,8,.8,rock,holeX,-7.2,holeZ-25);box(.8,8,22,rock,holeX-10,-7.2,holeZ-14);box(.8,8,22,rock,holeX+10,-7.2,holeZ-14);
+for(let i=0;i<18;i++){const x=holeX+(Math.random()-.5)*17,z=holeZ-4-Math.random()*18;const b=addMesh(new THREE.DodecahedronGeometry(.7+Math.random()*.9,0),rock,x,-8.8,z);b.scale.y=1.5}
+light(0x72b8ff,1.2,18,holeX,-9,holeZ-7);light(0x38dfad,1.4,15,holeX+3,-9,holeZ-18);light(0xffbd63,1.0,12,holeX-4,-9,holeZ-25);
+// Computer kiosk with a readable in-world screen; buttons are ray-clickable with VR trigger.
+const kiosk=box(1.9,1.65,.42,mat(0x17232b),spawnX,1.0,-3.45);const screenMat=new THREE.MeshBasicMaterial({color:0x163d4a});const computerScreen=box(1.62,1.05,.04,screenMat,spawnX,1.22,-3.21);
+function sign(txt,x,y,z,w=2.6,h=.55,parent=scene){const c=document.createElement('canvas');c.width=768;c.height=180;const g=c.getContext('2d');g.fillStyle='#10212a';g.fillRect(0,0,768,180);g.fillStyle='#ffe0a0';g.font='bold 62px Arial';g.textAlign='center';g.textBaseline='middle';g.fillText(txt,384,92);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map:t,transparent:true}));m.position.set(x,y,z);parent.add(m);return m}
+const computerLabel=sign('PUBLIC ROOM',spawnX,1.42,-3.17,1.45,.34);
+function makeLabelTexture(txt){const c=document.createElement('canvas');c.width=768;c.height=180;const g=c.getContext('2d');g.fillStyle='#10212a';g.fillRect(0,0,768,180);g.fillStyle='#ffe0a0';g.font='bold 62px Arial';g.textAlign='center';g.textBaseline='middle';g.fillText(txt,384,92);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t}
+const worldButtons=[];function worldButton(label,x,y,z,action,w=.62){const group=new THREE.Group();group.position.set(x,y,z);scene.add(group);const plate=addMesh(new THREE.BoxGeometry(w,.34,.12),mat(0x35515c),0,0,0,group);const tx=sign(label,0,0,.071,w-.06,.22,group);plate.userData.action=action;plate.userData.actionGroup=group;tx.userData.action=action;worldButtons.push(plate);return group}
+worldButton('JOIN',spawnX-.52,.38,-3.13,()=>{$('joinBtn').click()},.72);worldButton('CREATE',spawnX+.48,.38,-3.13,()=>{$('newRoomBtn').click()},.82);worldButton('ROOM',spawnX-.52,-.05,-3.13,()=>{toast('Type a room code in the room computer panel')},.72);worldButton('NAME',spawnX+.48,-.05,-3.13,()=>{$('displayName').focus();toast('Enter your display name in the panel')},.72);
+// Staff-only doorway with a solid barrier for non-moderators.
+box(2.4,3,.25,wood,-9.7,1.5,3.6);staffBarrier=box(2.25,2.8,.32,gold,-9.7,1.4,3.42);sign('STAFF ONLY',-9.7,3.5,3.25,2.5,.5);
+const spawnGlow=light(0x8bdcff,2.4,12,spawnX,3,0);light(0xffd18a,2,12,5,3,0);
+// Two clear passages from the shaft into the cave.
+function caveArch(x,z,w=4,h=4){const a=addMesh(new THREE.TorusGeometry(w/2,.55,8,24,Math.PI),rock,x,h,z);a.rotation.z=Math.PI;return a}caveArch(holeX,holeZ-4,5, -8.8);sign('CAVE',holeX,-6.5,holeZ-5,2,.5);
+// Monsters are custom cave critters with readable silhouettes; touch causes a soft respawn, no gore.
+const monsters=[];
+function makeCreature(x,z,kind=0){const g=new THREE.Group();const skin=mat(kind?0x3b7550:0x15191e),belly=mat(kind?0x9bbd9d:0x92979b),face=mat(0xc7c9c9),black=mat(0x080b0d),eye=mat(kind?0xffd35a:0xff4b43,.25);
+ const body=addMesh(new THREE.SphereGeometry(.58,18,14),skin,0,.85,0,g);body.scale.set(1.0,1.25,.8);const chest=addMesh(new THREE.SphereGeometry(.37,16,12),belly,0,.9,.42,g);chest.scale.set(1,.95,.28);
+ const head=addMesh(new THREE.SphereGeometry(.42,18,14),skin,0,1.72,.05,g);head.scale.set(1.05,.9,.85);const muzzle=addMesh(new THREE.SphereGeometry(.27,14,10),face,0,1.55,.39,g);muzzle.scale.set(1,.65,.5);
+ for(const side of [-1,1]){addMesh(new THREE.SphereGeometry(.105,12,10),black,side*.18,1.84,.39,g);addMesh(new THREE.SphereGeometry(.055,10,8),eye,side*.18,1.84,.47,g);const arm=addMesh(new THREE.CapsuleGeometry(.16,.8,5,8),skin,side*.66,.65,.03,g);arm.rotation.z=side*.35;const hand=addMesh(new THREE.SphereGeometry(.19,12,10),skin,side*.77,.16,.08,g);hand.scale.set(1,.8,1.2)}
+ g.position.set(x,-10.8,z);scene.add(g);monsters.push({g,baseX:x,baseZ:z,phase:Math.random()*6,kind});return g}
+makeCreature(holeX-4,holeZ-13,0);makeCreature(holeX+4,holeZ-20,1);
+const ores=[];
+function addOre(x,y,z,type){const m=type==='Emerald'?emeraldMat:copperMat;const mesh=new THREE.Mesh(new THREE.IcosahedronGeometry(.28,0),m);mesh.position.set(x,y,z);mesh.userData={ore:type,hits:0};scene.add(mesh);ores.push(mesh);const lamp=new THREE.PointLight(type==='Emerald'?0x24ff9b:0xffc45b,1,2);lamp.position.copy(mesh.position);scene.add(lamp)}
+[[ -3,-10.7,-7],[-1,-10.7,-10],[2,-10.7,-9],[4,-10.7,-12],[-4,-10.7,-13],[1,-10.7,-18],[5,-10.7,-7]].forEach((v,i)=>addOre(holeX+v[0],v[1],holeZ+v[2],i===3?'Emerald':'Copper'));
+let bellyMaterial=null;const avatars=new Map();
+function makeAvatar(col='#ffffff',sec='#d9d9d9'){
+ const group=new THREE.Group(),fur=mat(col),chestMat=mat(sec),faceMat=mat(0xc9c9ce),darkMat=mat(0x17191d),eyeMat=mat(0x111318),whiteMat=mat(0xf2f2f2);
+ const torso=addMesh(new THREE.SphereGeometry(.48,20,16),fur,0,.78,0,group);torso.scale.set(1.05,1.28,.82);
+ const chest=addMesh(new THREE.SphereGeometry(.32,18,14),chestMat,0,.83,.39,group);chest.scale.set(1.05,1.0,.34);
+ const head=addMesh(new THREE.SphereGeometry(.36,20,16),fur,0,1.58,.02,group);head.scale.set(1.08,1.0,.9);
+ // Rounded ears, dark brow, broad light muzzle and expressive eyes based on the supplied gorilla reference.
+ for(const side of [-1,1]){const ear=addMesh(new THREE.SphereGeometry(.13,12,10),fur,side*.37,1.58,0,group);ear.scale.set(.65,1, .55);addMesh(new THREE.SphereGeometry(.095,12,10),faceMat,side*.12,1.67,.30,group);addMesh(new THREE.SphereGeometry(.055,12,10),eyeMat,side*.12,1.68,.36,group);addMesh(new THREE.SphereGeometry(.018,8,8),whiteMat,side*.12-.018,1.70,.405,group)}
+ const muzzle=addMesh(new THREE.SphereGeometry(.22,16,12),faceMat,0,1.43,.34,group);muzzle.scale.set(1.15,.72,.55);
+ const mouth=addMesh(new THREE.BoxGeometry(.20,.035,.025),darkMat,0,1.34,.455,group);
+ const arms=[];for(const side of [-1,1]){const arm=addMesh(new THREE.CapsuleGeometry(.145,.68,5,10),fur,side*.53,.83,0,group);arm.rotation.z=side*.55;const palm=addMesh(new THREE.SphereGeometry(.16,12,10),fur,side*.76,.32,.05,group);palm.scale.set(.8,.65,1.2);arms.push({arm,palm})}
+ const name={text:''};return {group,mouth,eyes:group.children.filter(o=>o.geometry?.type==='SphereGeometry').slice(0,0),arms,name,material:fur,chestMaterial:chestMat,head};
+}
+const player=makeAvatar(primary,secondary);bellyMaterial=player.chestMaterial;scene.add(player.group);player.group.position.copy(rig.position);player.head.visible=false;const mirrorAvatar=makeAvatar(primary,secondary);scene.add(mirrorAvatar.group);
+const hands=[];for(let i=0;i<2;i++){const c=renderer.xr.getController(i);scene.add(c);hands.push(c);c.addEventListener('selectstart',()=>{if(!interactWorld(c))mineNear(c)});}
+let flashlight=new THREE.SpotLight(0xd9edff,0,18,Math.PI/7,.3,1);camera.add(flashlight);flashlight.position.set(0,0,0);flashlight.target.position.set(0,0,-1);camera.add(flashlight.target);
+function mineNear(hand){const wp=new THREE.Vector3();hand.getWorldPosition(wp);let target=null,dist=1.25;for(const o of ores){const d=o.position.distanceTo(wp);if(d<dist){dist=d;target=o}}if(!target){const ray=new THREE.Raycaster();ray.setFromCamera(new THREE.Vector2(0,0),camera);const hits=ray.intersectObjects(ores);if(hits.length)target=hits[0].object}if(!target)return;const need=target.userData.ore==='Copper'?(pick==='Wood'?3:1):(pick==='Wood'?8:5);target.userData.hits++;target.scale.multiplyScalar(.86);if(target.userData.hits>=need){if(target.userData.ore==='Copper')copper++;else emerald++;scene.remove(target);ores.splice(ores.indexOf(target),1);toast('Mined '+target.userData.ore+'!');}else toast('Hit '+target.userData.ore+' ('+target.userData.hits+'/'+need+')')}
+const controllerRay=new THREE.Raycaster();function interactWorld(controller){const origin=new THREE.Vector3(),direction=new THREE.Vector3(0,0,-1),q=new THREE.Quaternion();controller.getWorldPosition(origin);controller.getWorldQuaternion(q);direction.applyQuaternion(q).normalize();controllerRay.set(origin,direction);const hits=controllerRay.intersectObjects(worldButtons,true);if(!hits.length)return false;let o=hits[0].object;while(o&&!o.userData.action)o=o.parent;if(o?.userData.action){o.userData.action();return true}return false}
+const clock=new THREE.Clock();let velocity=new THREE.Vector3(),prevHands=[null,null],voiceLevel=0,lastNet=0,lastHit=0;
+function placeArm(armMesh,from,to){const mid=from.clone().add(to).multiplyScalar(.5);armMesh.position.copy(mid);const dir=to.clone().sub(from);armMesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),dir.clone().normalize());armMesh.scale.set(1,Math.max(.45,dir.length()/.95),1)}
+function respawn(){rig.position.set(spawnX,0,0);velocity.set(0,0,0);toast('A cave creature caught you! Back to spawn.');const f=$('toast');f.style.background='#56322b';setTimeout(()=>f.style.background='',700)}
+function animate(){const dt=Math.min(clock.getDelta(),.04);if(!renderer.xr.isPresenting){const speed=.09;const f=new THREE.Vector3();camera.getWorldDirection(f);f.y=0;f.normalize();const right=new THREE.Vector3().crossVectors(f,new THREE.Vector3(0,1,0)).normalize();if(keys.w)rig.position.addScaledVector(f,speed);if(keys.s)rig.position.addScaledVector(f,-speed);if(keys.a)rig.position.addScaledVector(right,-speed);if(keys.d)rig.position.addScaledVector(right,speed);camera.position.y=1.65;}
+ else {for(let i=0;i<2;i++){const pos=new THREE.Vector3();hands[i].getWorldPosition(pos);if(prevHands[i]){const delta=pos.clone().sub(prevHands[i]);if(delta.y<-.006&&pos.y<rig.position.y+1.0){velocity.addScaledVector(delta,-2.45);velocity.y=Math.min(velocity.y,2.1)}}prevHands[i]=pos;}velocity.y-=8.8*dt;rig.position.addScaledVector(velocity,dt);const inShaft=Math.hypot(rig.position.x-holeX,rig.position.z-holeZ)<1.02;const inCave=rig.position.z<holeZ-2.0&&Math.abs(rig.position.x-holeX)<9.3;const groundY=inShaft?-7.02:(inCave?-10.82:0);if(rig.position.y<groundY){rig.position.y=groundY;velocity.y=0}velocity.multiplyScalar(.986);}
+ if(!isMod&&Math.hypot(rig.position.x+9.7,rig.position.z-3.4)<1.35){rig.position.x=-8.2;toast('Staff room is moderator-only')}player.group.position.set(rig.position.x,rig.position.y,rig.position.z);player.group.rotation.y=camera.rotation.y;player.mouth.scale.y=1+voiceLevel*2;
+ for(let i=0;i<2;i++){const handPos=new THREE.Vector3();hands[i].getWorldPosition(handPos);const shoulder=new THREE.Vector3(i===0?-.42:.42,.95,0);const localHand=handPos.clone().sub(rig.position);placeArm(player.arms[i].arm,shoulder,localHand);player.arms[i].palm.position.copy(localHand);}
+ // Mirror has its own reflected mannequin, not a duplicate network player following the camera.
+ mirrorAvatar.group.position.set(6.1+(rig.position.x-spawnX)*-.22,Math.max(0,rig.position.y),-2.05+(rig.position.z)*-.18);mirrorAvatar.group.rotation.y=Math.PI-camera.rotation.y;mirrorAvatar.material.color.set(primary);mirrorAvatar.chestMaterial.color.set(secondary);
+ for(const m of monsters){const dx=rig.position.x-m.g.position.x,dz=rig.position.z-m.g.position.z,dist=Math.hypot(dx,dz);m.phase+=dt;if(dist<11&&rig.position.z<holeZ-2.0){m.g.position.x+=dx/Math.max(dist,.01)*dt*.65;m.g.position.z+=dz/Math.max(dist,.01)*dt*.65}else{m.g.position.x=m.baseX+Math.sin(m.phase*.45)*.55;m.g.position.z=m.baseZ+Math.cos(m.phase*.35)*.45;}m.g.rotation.y=Math.atan2(dx,dz);if(dist<.95&&clock.elapsedTime-lastHit>2){lastHit=clock.elapsedTime;respawn();}}
+ if(clock.elapsedTime-lastNet>.12){lastNet=clock.elapsedTime;broadcastState()}if(renderer.xr.isPresenting){const src=renderer.xr.getSession()?.inputSources||[];for(const q of src){if(q.handedness==='right'&&q.gamepad?.buttons?.[4]?.pressed&&!q._bHeld){flash=!flash;q._bHeld=true}else if(q.handedness==='right'&&q.gamepad?.buttons?.[4]&&!q.gamepad.buttons[4].pressed)q._bHeld=false}}if(flash)flashlight.intensity=3.8;else flashlight.intensity=0;renderer.render(scene,camera)}
+renderer.setAnimationLoop(animate);
+const keys={};addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if(e.key.toLowerCase()==='b'){flash=!flash;toast('Flashlight '+(flash?'on':'off'))}if(e.key===' '){mineNear(camera)}});addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+renderer.domElement.addEventListener('click',()=>{if(!renderer.xr.isPresenting)mineNear(camera)});
+$('joinBtn').onclick=()=>enterRoom($('roomCode').value.trim()||'PUBLIC');
+$('newRoomBtn').onclick=()=>{const code=Math.random().toString(36).slice(2,7).toUpperCase();$('roomCode').value=code;enterRoom(code)};
+(async()=>{const saved=localStorage.getItem('cc-outfit');if(saved){try{const s=JSON.parse(saved);$('primary').value=s.primary||primary;$('secondary').value=s.secondary||secondary;primary=s.primary||primary;secondary=s.secondary||secondary;cosmetics=s.cosmetics||cosmetics;player.material.color.set(primary)}catch{}}await enterRoom('PUBLIC')})();
+</script>
+</body></html>
